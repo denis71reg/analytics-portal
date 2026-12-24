@@ -1,0 +1,41 @@
+name: Daily Analytics Refresh
+
+on:
+  schedule:
+    # 09:00 MSK (06:00 UTC) every day
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Refresh Metrika metrics and re-encrypt portal
+        env:
+          DASHBOARD_AUTH: ${{ secrets.DASHBOARD_AUTH }}
+          YANDEX_OAUTH_TOKEN: ${{ secrets.YANDEX_OAUTH_TOKEN }}
+          METRIKA_CONFIG: ${{ secrets.METRIKA_CONFIG }}
+        run: node scripts/update_metrika.mjs
+
+      - name: Commit updated encrypted portal
+        run: |
+          if [ -n "$(git status --porcelain index.html dashboard.enc)" ]; then
+            git config user.name "analytics-bot"
+            git config user.email "actions@github.com"
+            git add index.html dashboard.enc
+            git commit -m "chore: daily encrypted metrics refresh"
+            git push
+          else
+            echo "No changes to commit."
+          fi
